@@ -108,7 +108,11 @@ python3 <skill-dir>/scripts/remote_connect.py setup \
 
 The helper stores missing fields in Asiri, grants mount-only access to the `remote-connect` runtime label, pushes the target envelope, updates the map, writes the repo marker, and runs a harmless SSH check.
 
-Recommend a dedicated private key without a passphrase for unattended work. Require a verified known-hosts entry. If the user has no existing entry, ask them to verify the server fingerprint and provide a known-hosts file. Treat `ssh-keyscan` output as unverified until the fingerprint has been checked somewhere trusted.
+Recommend a dedicated private key without a passphrase for unattended work. Reuse an existing known-hosts entry when one is available.
+
+If no entry exists, run setup once without `--accept-host-key`. The helper retrieves the public host key, reports its fingerprint, and exits before writing to Asiri. Ask the user to verify the fingerprint through a trusted source or explicitly approve trust on first use. After approval, rerun the same setup command with `--accept-host-key`. Never pass that flag without user approval.
+
+Recommend independent fingerprint verification for sensitive production machines. Trust on first use records the retrieved key and keeps strict host-key checking enabled for later connections.
 
 Use `--local-only` when the user explicitly wants the records kept off the hosted workspace.
 

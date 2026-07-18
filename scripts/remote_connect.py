@@ -587,6 +587,46 @@ def known_hosts_for(host: str, port: str) -> str | None:
     return "\n".join(unique) + "\n" if unique else None
 
 
+def scan_host_keys(host: str, port: str) -> str:
+    require_tool("ssh-keyscan")
+    arguments = ["ssh-keyscan", "-T", "5"]
+    if port != "22":
+        arguments.extend(["-p", port])
+    arguments.append(host)
+    completed = run(arguments, check=False)
+    lines = [
+        line
+        for line in completed.stdout.splitlines()
+        if line and not line.startswith("#")
+    ]
+    if completed.returncode != 0 or not lines:
+        raise RemoteConnectError("Could not retrieve the SSH host key")
+    return "\n".join(dict.fromkeys(lines)) + "\n"
+
+
+def host_key_fingerprints(known_hosts_text: str) -> list[str]:
+    require_tool("ssh-keygen")
+    completed = run(
+        ["ssh-keygen", "-lf", "-"],
+        input_text=known_hosts_text,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise RemoteConnectError("Could not calculate the SSH host-key fingerprint")
+    fingerprints: list[str] = []
+    for line in completed.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1].startswith(("SHA256:", "MD5:")):
+            label = parts[1]
+            if parts[-1].startswith("(") and parts[-1].endswith(")"):
+                label = f"{label} {parts[-1]}"
+            fingerprints.append(label)
+    unique = list(dict.fromkeys(fingerprints))
+    if not unique:
+        raise RemoteConnectError("Could not calculate the SSH host-key fingerprint")
+    return unique
+
+
 def add_secret_stdin(workspace: str, path: str, value: str) -> None:
     run(
         ["asiri", "add", "--workspace", workspace, path, "--stdin"],
@@ -678,9 +718,22 @@ def setup_target(args: argparse.Namespace) -> dict[str, str]:
             known_hosts_text = known_hosts_path.read_text(encoding="utf-8")
         elif source:
             known_hosts_text = known_hosts_for(str(source["HOST"]), str(source["PORT"]))
+            if not known_hosts_text:
+                scanned_host_keys = scan_host_keys(
+                    str(source["HOST"]), str(source["PORT"])
+                )
+                fingerprints = host_key_fingerprints(scanned_host_keys)
+                if not getattr(args, "accept_host_key", False):
+                    fingerprint_text = ", ".join(fingerprints)
+                    raise RemoteConnectError(
+                        "SSH host key is not trusted yet. Retrieved fingerprint(s): "
+                        f"{fingerprint_text}. Ask the user to verify them or approve "
+                        "trust on first use, then rerun with --accept-host-key."
+                    )
+                known_hosts_text = scanned_host_keys
         if not known_hosts_text or not known_hosts_text.strip():
             raise RemoteConnectError(
-                "A verified known-hosts entry is required. Provide --known-hosts after verifying the server fingerprint."
+                "An SSH known-hosts entry is required"
             )
 
     if source:
@@ -1103,6 +1156,7 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("--port", type=int)
     setup.add_argument("--private-key")
     setup.add_argument("--known-hosts")
+    setup.add_argument("--accept-host-key", action="store_true")
     setup.add_argument("--environment", default="prod")
     setup.add_argument("--project-id")
     setup.add_argument("--set-default", action="store_true")

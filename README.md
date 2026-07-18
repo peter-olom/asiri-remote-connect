@@ -52,10 +52,11 @@ The agent will:
 1. Check Asiri and choose the requested workspace, or your default workspace.
 2. Check whether Remote Connect credentials already exist.
 3. Import only the missing SSH fields.
-4. Add mount-only local grants.
-5. Save the project and environment mapping.
-6. Push the records to Asiri.
-7. Run a harmless SSH check.
+4. Reuse an existing trusted host key, or show you a retrieved fingerprint and ask for approval.
+5. Add mount-only local grants.
+6. Save the project and environment mapping.
+7. Push the records to Asiri.
+8. Run a harmless SSH check.
 
 You can also give the agent a host, username, private-key file, and verified known-hosts file directly.
 
@@ -112,11 +113,12 @@ Explicit requests still work from anywhere. Saying “check the inventory servic
 - Local grants are mount-only and scoped to exact records.
 - SSH passwords are unsupported.
 - Host-key checking stays enabled.
-- `KNOWN_HOSTS` must contain a verified server key.
+- Setup reports a retrieved host-key fingerprint before trusting a new machine.
+- Trust on first use requires explicit approval and keeps strict checking enabled afterward.
 - Setup leaves existing fields and mappings alone unless you ask to replace them.
 - Trust, recovery, rekey, and device changes need separate approval.
 
-`ssh-keyscan` can collect a host key. It does not verify that key. Check the fingerprint through a trusted source before saving it.
+For sensitive production machines, compare the fingerprint through a trusted source. For normal setup, you can explicitly approve trust on first use and Remote Connect will save the retrieved key.
 
 ## Working on the skill
 

@@ -270,6 +270,144 @@ class RemoteConnectTests(unittest.TestCase):
         )
         add_file.assert_not_called()
 
+    def test_setup_reports_scanned_fingerprint_before_writing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            key_path = Path(temp_dir) / "key"
+            key_path.write_text("dummy", encoding="utf-8")
+            args = argparse.Namespace(
+                workspace=None,
+                target="demo",
+                from_ssh="demo-alias",
+                host=None,
+                username=None,
+                port=None,
+                private_key=None,
+                known_hosts=None,
+                accept_host_key=False,
+                local_only=True,
+                no_associate=True,
+                no_verify=True,
+                cwd=temp_dir,
+                environment="prod",
+                project_id=None,
+                set_default=False,
+                replace=False,
+                no_marker=False,
+            )
+            with (
+                mock.patch.object(
+                    remote_connect, "select_workspace", return_value="demo"
+                ),
+                mock.patch.object(remote_connect, "ensure_local_records"),
+                mock.patch.object(remote_connect, "metadata_paths", return_value=set()),
+                mock.patch.object(
+                    remote_connect,
+                    "parse_ssh_config",
+                    return_value={
+                        "HOST": "host.example.test",
+                        "USERNAME": "deploy",
+                        "PORT": "22",
+                        "PRIVATE_KEY": key_path,
+                    },
+                ),
+                mock.patch.object(remote_connect, "known_hosts_for", return_value=None),
+                mock.patch.object(
+                    remote_connect,
+                    "scan_host_keys",
+                    return_value="host.example.test ssh-ed25519 dummy\n",
+                ),
+                mock.patch.object(
+                    remote_connect,
+                    "host_key_fingerprints",
+                    return_value=["SHA256:example (ED25519)"],
+                ),
+                mock.patch.object(remote_connect, "add_secret_stdin") as add_stdin,
+                mock.patch.object(remote_connect, "add_secret_file") as add_file,
+            ):
+                with self.assertRaisesRegex(
+                    remote_connect.RemoteConnectError,
+                    r"SHA256:example.*--accept-host-key",
+                ):
+                    remote_connect.setup_target(args)
+
+        add_stdin.assert_not_called()
+        add_file.assert_not_called()
+
+    def test_setup_saves_scanned_key_after_user_approval(self) -> None:
+        paths = {
+            "remote-connect/demo/HOST",
+            "remote-connect/demo/USERNAME",
+            "remote-connect/demo/PRIVATE_KEY",
+            "remote-connect/demo/PORT",
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            key_path = Path(temp_dir) / "key"
+            key_path.write_text("dummy", encoding="utf-8")
+            args = argparse.Namespace(
+                workspace=None,
+                target="demo",
+                from_ssh="demo-alias",
+                host=None,
+                username=None,
+                port=None,
+                private_key=None,
+                known_hosts=None,
+                accept_host_key=True,
+                local_only=True,
+                no_associate=True,
+                no_verify=True,
+                cwd=temp_dir,
+                environment="prod",
+                project_id=None,
+                set_default=False,
+                replace=False,
+                no_marker=False,
+            )
+            added: list[tuple[str, str]] = []
+            with (
+                mock.patch.object(
+                    remote_connect, "select_workspace", return_value="demo"
+                ),
+                mock.patch.object(remote_connect, "ensure_local_records"),
+                mock.patch.object(remote_connect, "metadata_paths", return_value=paths),
+                mock.patch.object(
+                    remote_connect,
+                    "parse_ssh_config",
+                    return_value={
+                        "HOST": "host.example.test",
+                        "USERNAME": "deploy",
+                        "PORT": "22",
+                        "PRIVATE_KEY": key_path,
+                    },
+                ),
+                mock.patch.object(remote_connect, "known_hosts_for", return_value=None),
+                mock.patch.object(
+                    remote_connect,
+                    "scan_host_keys",
+                    return_value="host.example.test ssh-ed25519 dummy\n",
+                ),
+                mock.patch.object(
+                    remote_connect,
+                    "host_key_fingerprints",
+                    return_value=["SHA256:example (ED25519)"],
+                ),
+                mock.patch.object(
+                    remote_connect,
+                    "add_secret_stdin",
+                    side_effect=lambda _workspace, path, _value: added.append(
+                        (path, "stdin")
+                    ),
+                ),
+                mock.patch.object(remote_connect, "grant_mount"),
+            ):
+                result = remote_connect.setup_target(args)
+
+        self.assertEqual(result["target"], "demo")
+        self.assertEqual(
+            added,
+            [("remote-connect/demo/KNOWN_HOSTS", "stdin")],
+        )
+
     def test_fresh_setup_from_ssh_alias_imports_private_key(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             key_path = Path(temp_dir) / "key"
