@@ -1,0 +1,4 @@
+interface:
+  display_name: "Remote Connect"
+  short_description: "Connect to Asiri-managed remote hosts"
+  default_prompt: "Use $asiri-remote-connect to connect this repository to its configured production host."

@@ -1,0 +1,135 @@
+# Remote Connect
+
+I work across a fleet of computers: my personal machine, cloud workstations, CI runners, and production servers. Sometimes I need to debug on one of them from whatever repo I am already in. I want to say “check production” or “connect to the runner” and let the agent resolve the right machine without asking me to paste SSH credentials into the chat.
+
+Remote Connect gives the agent that map.
+
+[Asiri](https://asiri.dev) holds the SSH credentials. Remote Connect handles the project map, picks the right environment, mounts the credentials for one SSH process, and cleans up when that process exits.
+
+Asiri is a hard dependency here. The skill has no other credential backend.
+
+## What you can ask
+
+Once it is set up, requests can stay simple:
+
+> Connect this repo to production.
+
+> Check the staging server and show me the unhealthy containers.
+
+> Associate this repo with my cloud workstation.
+
+> Import my existing `build-runner` SSH alias into Remote Connect.
+
+The agent does the setup and resolution work. You give it the intent.
+
+## Requirements
+
+- Asiri CLI
+- OpenSSH
+- Python 3.10 or newer
+- Git for portable repo detection
+
+Git is the main project identity. A small repo marker provides the fallback for directories without a portable Git remote.
+
+## Install
+
+Ask your agent to install the public skill:
+
+> Install Remote Connect from https://github.com/peter-olom/asiri-remote-connect
+
+The repository root is the skill directory. Its install name is `asiri-remote-connect`, and the visible agent name is **Remote Connect**.
+
+After installation, start a new agent turn so the skill can be discovered.
+
+## First setup
+
+The easiest setup uses an SSH alias that already works on your machine:
+
+> Use Remote Connect to import my `cloud-workstation` SSH alias and associate this repo with its development environment.
+
+The agent will:
+
+1. Check Asiri and choose the requested workspace, or your default workspace.
+2. Check whether Remote Connect credentials already exist.
+3. Import only the missing SSH fields.
+4. Add mount-only local grants.
+5. Save the project and environment mapping.
+6. Push the records to Asiri.
+7. Run a harmless SSH check.
+
+You can also give the agent a host, username, private-key file, and verified known-hosts file directly.
+
+Key authentication is the supported path. A dedicated key without a passphrase works best for unattended agent work.
+
+## What gets stored
+
+Every target follows the same Asiri envelope:
+
+```text
+<workspace>/remote-connect/MAP
+<workspace>/remote-connect/<target>/HOST
+<workspace>/remote-connect/<target>/USERNAME
+<workspace>/remote-connect/<target>/PORT
+<workspace>/remote-connect/<target>/PRIVATE_KEY
+<workspace>/remote-connect/<target>/KNOWN_HOSTS
+```
+
+`<target>` is a stable name such as `cloud-workstation`, `build-runner`, or `app-prod`.
+
+`HOST`, `USERNAME`, `PRIVATE_KEY`, and `KNOWN_HOSTS` are required. `PORT` defaults to 22. Existing envelopes using `IP` still work as a fallback for `HOST`.
+
+The project map lives in `remote-connect/MAP`:
+
+```json
+{
+  "inventory-service": {
+    "remotes": ["git.example.com/platform/inventory-service"],
+    "default": "prod",
+    "environments": {
+      "prod": "app-prod",
+      "staging": "app-staging"
+    }
+  }
+}
+```
+
+`environments` maps each project environment to the target envelope that holds its SSH records. In this example, `prod` resolves to the `app-prod` envelope and `staging` resolves to `app-staging`. That means a production connection uses the records under `<workspace>/remote-connect/app-prod/`.
+
+`default` tells Remote Connect which environment to use when the request does not name one. The map contains target names only. SSH values stay in the target envelopes.
+
+## How repo matching works
+
+Remote Connect normalizes the current Git remote and looks for it in the map. SSH and HTTPS forms of the same hosted remote resolve to one identity.
+
+It also writes a `.remote-connect` marker containing the stable project ID. That marker has no credentials. It keeps the mapping usable when the repo has no portable Git remote.
+
+Explicit requests still work from anywhere. Saying “check the inventory service in production” uses the named project and environment. Naming a target directly skips the project map.
+
+## Safety choices
+
+- Secret values stay out of agent context and command arguments.
+- Asiri mounts the envelope into a private temporary directory.
+- Local grants are mount-only and scoped to exact records.
+- SSH passwords are unsupported.
+- Host-key checking stays enabled.
+- `KNOWN_HOSTS` must contain a verified server key.
+- Setup leaves existing fields and mappings alone unless you ask to replace them.
+- Trust, recovery, rekey, and device changes need separate approval.
+
+`ssh-keyscan` can collect a host key. It does not verify that key. Check the fingerprint through a trusted source before saving it.
+
+## Working on the skill
+
+The helper uses the Python standard library and has no runtime package dependencies.
+
+Run the tests:
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+Validate the skill with the standard Codex skill validator before publishing changes.
+
+## License
+
+MIT
