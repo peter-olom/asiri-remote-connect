@@ -25,19 +25,33 @@ The agent does the setup and resolution work. You give it the intent.
 ## Requirements
 
 - Asiri CLI
-- OpenSSH
-- Python 3.10 or newer
 - Git for portable repo detection
 
-Git is the main project identity. A small repo marker provides the fallback for directories without a portable Git remote.
+Remote Connect includes its SSH client and does not require OpenSSH or a language runtime. Git is the main project identity. A small repo marker provides the fallback for directories without a portable Git remote.
 
 ## Install
 
-Ask your agent to install the public skill:
+Ask your agent to install the matching platform bundle from the latest release:
 
-> Install Remote Connect from https://github.com/peter-olom/asiri-remote-connect
+> Install the latest Remote Connect skill bundle for this operating system and architecture from https://github.com/peter-olom/asiri-remote-connect/releases
 
-The repository root is the skill directory. Its install name is `asiri-remote-connect`, and the visible agent name is **Remote Connect**.
+Each release contains small, platform-specific skill bundles for Linux, macOS, and Windows on AMD64 and ARM64. The archive root is the skill directory, its install name is `asiri-remote-connect`, and the visible agent name is **Remote Connect**.
+
+For a source checkout, install the pinned binary into `bin/`:
+
+```sh
+./scripts/install.sh
+```
+
+On Windows PowerShell:
+
+```powershell
+& .\scripts\install.ps1
+```
+
+Both installers verify the release checksum before placing the binary. The release bundles already contain the matching binary and do not need this step.
+
+Release assets include GitHub build provenance. The first release is not yet Authenticode-signed or Apple-notarized, so Windows SmartScreen or macOS Gatekeeper may show a warning until signing is added.
 
 After installation, start a new agent turn so the skill can be discovered.
 
@@ -122,15 +136,23 @@ For sensitive production machines, compare the fingerprint through a trusted sou
 
 ## Working on the skill
 
-The helper uses the Python standard library and has no runtime package dependencies.
+The helper is a self-contained Go program. Its SSH and SSH-config libraries are compiled into the release binary. Go is needed to develop the project, but not to run a release bundle.
 
 Run the tests:
 
 ```sh
-python3 -m unittest discover -s tests -v
+go test ./...
 ```
 
-Validate the skill with the standard Codex skill validator before publishing changes.
+Build the local binary:
+
+```sh
+go build -trimpath -o bin/remote-connect ./cmd/remote-connect
+```
+
+Tagged releases cross-compile the six supported platform binaries, package host-specific skill archives, publish checksums and provenance, and upload them to GitHub Releases. Validate the skill with the standard Codex skill validator before publishing changes.
+
+CI starts the binary on native Linux, macOS, and Windows runners. Before calling a Windows release fully qualified, also run a live Asiri mount and native SSH connection smoke on Windows to verify ACL, terminal, and interactive-session behavior.
 
 ## License
 

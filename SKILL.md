@@ -11,13 +11,29 @@ Keep the flow simple. Check what already exists, fill in what is missing, then v
 
 ## Start here
 
-Run the bundled helper with Python 3:
+Choose the operation that matches the request, then run the bundled Remote Connect binary. On macOS and Linux:
 
 ```sh
-python3 <skill-dir>/scripts/remote_connect.py doctor
+<skill-dir>/bin/remote-connect doctor --operation <operation>
 ```
 
-`<skill-dir>` is the directory containing this file.
+On Windows PowerShell:
+
+```powershell
+& "<skill-dir>\bin\remote-connect.exe" doctor --operation <operation>
+```
+
+`<skill-dir>` is the directory containing this file. Platform release bundles
+include the binary. For a source checkout, run `scripts/install.sh` on macOS or
+Linux, or `scripts/install.ps1` on Windows, to download the pinned release and
+verify its checksum.
+
+On Unix, if an archive installer did not preserve the binary's executable bit,
+set it to executable only when the skill directory is user-owned and writable.
+Otherwise report that the platform must provision executable skill assets.
+
+Use `targets`, `resolve`, `associate`, `connect`, or `setup`. Omitting
+`--operation` checks every dependency.
 
 Choose the workspace like this:
 
@@ -30,7 +46,7 @@ Say which workspace and target you are about to change before running setup or a
 After `doctor`, check the target metadata:
 
 ```sh
-python3 <skill-dir>/scripts/remote_connect.py targets
+<skill-dir>/bin/remote-connect targets
 ```
 
 These checks use metadata only. They do not read secret values.
@@ -88,7 +104,7 @@ If the target envelope is already complete, keep it. Setup adds missing fields a
 To import an existing SSH alias and associate the current repo:
 
 ```sh
-python3 <skill-dir>/scripts/remote_connect.py setup \
+<skill-dir>/bin/remote-connect setup \
   --from-ssh <ssh-alias> \
   --target <target> \
   --environment <environment>
@@ -97,7 +113,7 @@ python3 <skill-dir>/scripts/remote_connect.py setup \
 For a new target, provide the connection details directly:
 
 ```sh
-python3 <skill-dir>/scripts/remote_connect.py setup \
+<skill-dir>/bin/remote-connect setup \
   --target <target> \
   --host <hostname-or-ip> \
   --username <username> \
@@ -125,7 +141,7 @@ Use the normalized Git remote as the main project identity. Store the stable pro
 Associate the current repo with an existing target:
 
 ```sh
-python3 <skill-dir>/scripts/remote_connect.py associate \
+<skill-dir>/bin/remote-connect associate \
   --target <target> \
   --environment <environment>
 ```
@@ -139,13 +155,13 @@ Keep existing mappings unless the user clearly asks to change one. Use `--replac
 Resolve the current repo and its default environment:
 
 ```sh
-python3 <skill-dir>/scripts/remote_connect.py resolve
+<skill-dir>/bin/remote-connect resolve
 ```
 
 Resolve an explicit project and environment when the user says something like “check the inventory service in production”:
 
 ```sh
-python3 <skill-dir>/scripts/remote_connect.py resolve \
+<skill-dir>/bin/remote-connect resolve \
   --project <project-id> \
   --environment <environment>
 ```
@@ -153,22 +169,22 @@ python3 <skill-dir>/scripts/remote_connect.py resolve \
 Connect from the current repo:
 
 ```sh
-python3 <skill-dir>/scripts/remote_connect.py connect
+<skill-dir>/bin/remote-connect connect
 ```
 
 An explicit target skips the project map:
 
 ```sh
-python3 <skill-dir>/scripts/remote_connect.py connect --target <target>
+<skill-dir>/bin/remote-connect connect --target <target>
 ```
 
 Pass a remote command after `--` for a small check:
 
 ```sh
-python3 <skill-dir>/scripts/remote_connect.py connect --target <target> -- hostname
+<skill-dir>/bin/remote-connect connect --target <target> -- hostname
 ```
 
-The helper mounts the envelope into a private temporary directory and writes a temporary SSH config there. Asiri removes the directory after SSH exits. Connections use the mounted key, batch mode, password authentication disabled, and strict host-key checking.
+The helper mounts the envelope into a private temporary directory and connects with its built-in SSH client. Asiri removes the directory after SSH exits. Connections use only the mounted key, do not offer password or keyboard-interactive authentication, and enforce strict host-key checking.
 
 ## Safety
 
